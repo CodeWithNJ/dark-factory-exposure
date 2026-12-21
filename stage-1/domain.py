@@ -108,6 +108,10 @@ def validate(op, b):
             check(lo is None or hi is None or lo < hi)
 
 
+def deadline_days(s):
+    return 7 if s >= 90 else 30 if s >= 70 else 90 if s >= 40 else 180
+
+
 def weight(e, deployments, advisories):
     return (deployments[e["deployment_id"]]["criticality"]
             * advisories[e["advisory_id"]]["severity"]
@@ -136,6 +140,7 @@ def reference(day, slots, deployments, releases, advisories, exposures):
 class Fleet:
     def __init__(self, seed=None):
         self.day = 0
+        self._summary = None
         self.tokens, self.deployments, self.advisories = {}, {}, {}
         self.releases, self.inventory, self.opened, self.by_package = {}, {}, {}, {}
         self.planned, self.history, self.replies = set(), set(), {}
@@ -188,24 +193,40 @@ class Fleet:
                     continue
                 adv, start = self.advisories[a], self.opened[d][a]
                 p, s = adv["package"], adv["severity"]
-                due = start + (7 if s >= 90 else 30 if s >= 70 else 90 if s >= 40 else 180)
+                due = start + deadline_days(s)
                 yield dict(deployment_id=d, advisory_id=a, package=p, version=self.inventory[d][p],
                            opened_day=start, fix_by=due, exploited=adv["exploited_day"] is not None,
                            overdue=day > due)
 
     def summary(self):
+        if self._summary is not None:
+            return self._summary
+        # Aggregate directly without sorting or constructing individual exposure records.
+        factors = {}
+        for a, adv in self.advisories.items():
+            flagged = adv["exploited_day"] is not None
+            severity = adv["severity"]
+            factors[a] = self.day - deadline_days(severity), flagged, severity * (10 if flagged else 1)
         total = overdue = exploited = risk = 0
-        for e in self.exposures(self.day):
-            total += 1
-            overdue += e["overdue"]
-            exploited += e["exploited"]
-            risk += weight(e, self.deployments, self.advisories)
-        return dict(day=self.day, open_exposures=total, overdue=overdue,
-                    exploited_open=exploited, risk=risk)
+        for d, opened in self.opened.items():
+            total += len(opened)
+            subtotal = 0
+            for a, start in opened.items():
+                cutoff, flagged, base = factors[a]
+                late = start < cutoff
+                overdue += late
+                exploited += flagged
+                subtotal += base * (5 if late else 1)
+            risk += subtotal * self.deployments[d]["criticality"]
+        self._summary = dict(day=self.day, open_exposures=total, overdue=overdue,
+                             exploited_open=exploited, risk=risk)
+        return self._summary
 
     def apply(self, op, ident, b, saved=None):
         day = b["day"]
         check(day >= self.day, 409, "stale_time")
+        # Store serializes reads and writes. Reset and import construct a fresh Fleet.
+        self._summary = None
         if op == "tokens":
             target = b["role"] if "role" in b else "team/" + b["team_id"]
             old = next((k for k, v in self.tokens.items() if v == target), None)
