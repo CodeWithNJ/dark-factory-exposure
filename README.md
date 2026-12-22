@@ -1,10 +1,45 @@
 # Dark Factory Exposure
 
-Exposure is a BAND-built fleet security operations service that tracks deployed software, evaluates advisories and computes daily risk-reducing patch plans.
+Exposure is a backend that tracks which software a fleet of deployments runs, which published advisories that software is exposed to, and which upgrades to make each day with the maintenance time available. Every line of it was written, tested and approved by a band of coding agents working in BAND rooms, with one human dispatch message per stage.
 
-This handover branch records a checkpoint from 22 December 2026: Stage 1 code at a85910d, isolated harness checks passed, independent heavy-load recheck passed, final integrated BAND QA and independent Reviewer approval completed at 11:20 IST. Stage 2 dashboard is now in progress. Stage 3 dependency/history support and Stage 4 advisory and risk lifecycle remain outstanding.
+## Stages
 
-Run the Stage 1 service using [stage-1/RUN.md](stage-1/RUN.md). See [HANDOVER.md](HANDOVER.md) for teammate setup, [FACTORY.md](FACTORY.md) for mandates and process, and [FACTORY-LOG.md](FACTORY-LOG.md) for measured evidence.
+| Stage | Folder | What it adds | Built by | Final revision |
+|---|---|---|---|---|
+| 1 | [stage-1/](stage-1/) | The service and its API, durable state, retries, state transfer, a risk-minimising patch planner | Room A (Codex) | `a85910d` |
+| 2 | [stage-2/](stage-2/) | Four version ecosystems, shared upgrade slots, yanks, freezes, Stage 1 import, the operations dashboard | Room B (Antigravity) | `a197a44` |
+| 3 | [stage-3/](stage-3/) | In progress | Room B | |
+| 4 | | Not started | Room B | |
 
-The room.json is an unmodified full BAND Console export as of this checkpoint; replace it with a fresh full export when the run ends. The usage file is partial (two matched sessions). Presentation and narrated preview in submission-assets are review drafts and do not include the unfinished dashboard.
+Each folder builds and runs on its own. A passed folder is never edited again; the next stage copies it forward and extends it.
 
+## Run a stage
+
+Each folder has its own `RUN.md`. For example:
+
+```sh
+docker build -t exposure2 stage-2
+docker run --rm -e PORT=8080 -p 8080:8080 exposure2
+```
+
+Then open `http://localhost:8080/dashboard` (Stage 2 onward) and enter the operations token from your reset request.
+
+## Check it yourself
+
+With the official [starfield-buildathon-2026](https://github.com/band-ai/starfield-buildathon-2026) kit installed:
+
+```sh
+python -m harness run --track exposure --repo . --stage 2 --mode isolated --out ./checks
+python -m harness check --track exposure --repo .
+```
+
+Our own run of the isolated check on a fresh clone reported `stage 1: pass, stage 2: pass, highest contiguous stage: 2`.
+
+## How it was built
+
+- [FACTORY.md](FACTORY.md): the two rooms, the seats and their ownership, how a stage runs, how the factory catches bad results, measured time and cost, and how to stand it up yourself.
+- [mandates/](mandates/): the instructions each seat runs with. Room A's five seats are the `df-codex-*` and `hackathon-*` files; Room B's three are `builder.md`, `examiner.md` and `optimiser.md`.
+- [FACTORY-LOG.md](FACTORY-LOG.md): the gate evidence for each stage, appended by the seat that ran the gate.
+- `room-1.json` (Room A, Stage 1) and `room-2.json` onward (Room B, one room per stage): unmodified full BAND session downloads.
+- [usage.json](usage.json): Codex token usage for Room A from `harness usage`. Antigravity seats are not covered by that tool; their quota use per stage is in FACTORY.md.
+- [HANDOVER.md](HANDOVER.md): the note that passed the run from Room A's operator to Room B's.
