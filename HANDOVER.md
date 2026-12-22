@@ -15,3 +15,8 @@ Work in `Dark Factory Hackathon`. The current judged checkout is `band-work/resu
 7. Complete the PDF and video in `submission-assets` using actual judged results and genuine BAND footage. PDF under 50 MB, video under 5 minutes. Publish accessible video and submit title, summary, description, repository, PDF and video in the Starfield form. Verify the receipt before the organizer-extended deadline of 10:00 PM IST on 22 December 2026 (confirm in the live event portal). Check the live form for required fields. Contact support@starfieldlabs.ai before deadline if blocked.
 
 
+
+## Reproduce the submission assets
+
+Clone the official kickoff repository https://github.com/band-ai/starfield-buildathon-2026.git and check out eaa253c6a54a2c5bb65bc094519f5508f76f1979. The handover branch includes provisional presentation and narrated video assets under submission-assets. Install Python reportlab, FFmpeg and Poppler (pdftoppm) to regenerate using deck.py and build-narrated.py. Add actual Stage 2 application footage before finalizing. The folder also includes isolated Stage 1 validation evidence. 
+
