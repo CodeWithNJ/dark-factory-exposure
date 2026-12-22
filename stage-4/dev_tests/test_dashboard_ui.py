@@ -42,6 +42,8 @@ def main():
         post("/advisories", {"advisory_id": "A1", "ecosystem": "heron", "package": "libz",
                              "ranges": [{"introduced": "1.0", "fixed": None}], "severity": 90, "likelihood": 500, "day": 0}, "tok-feed", "a1")
         post("/deployments/d1/scans", {"day": 1, "packages": [{"ecosystem": "heron", "package": "libz", "version": "1.0"}]}, "tok-scan", "s1")
+        post("/releases", {"ecosystem": "heron", "package": "libz", "version": "2.0", "day": 3}, "tok-feed", "r2")
+        post("/advisories/A1/exploited", {"day": 3, "since": 2}, "tok-feed", "ex1")
 
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -58,11 +60,25 @@ def main():
                 page.get_by_test_id("dashboard-token").fill("tok-ops")
                 page.get_by_test_id("dashboard-open").click()
                 page.get_by_test_id("summary-day").wait_for(state="visible")
-                assert page.get_by_test_id("summary-risk").inner_text() == "450"
+                assert page.get_by_test_id("summary-risk").inner_text() == "4500"
                 assert page.get_by_test_id("exposure-d1/A1-due").inner_text() == "8"
                 assert page.get_by_test_id("exposure-d1/A1-package").inner_text() == "heron libz"
-                assert page.get_by_test_id("exposure-d1/A1-state").inner_text() == "open"
+                assert page.get_by_test_id("exposure-d1/A1-state").inner_text() == "exploited"
+                assert page.locator("[data-testid=\"exposure-d1/A1\"] .cell-accepted .mobile-label").text_content() == "Accepted: "
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+                # Check as_of=2&known=2 -> not yet known to be exploited on day 2!
+                page.get_by_test_id("dashboard-as-of").fill("2")
+                page.get_by_test_id("dashboard-known").fill("2")
+                page.get_by_test_id("dashboard-refresh").click()
+                page.wait_for_function("document.querySelector('[data-testid=\"summary-risk\"]').textContent === '450'")
+                assert page.get_by_test_id("exposure-d1/A1-state").inner_text() == "open"
+
+                # Reset day filters
+                page.get_by_test_id("dashboard-known").fill("")
+                page.get_by_test_id("dashboard-as-of").fill("")
+                page.get_by_test_id("dashboard-refresh").click()
+                page.wait_for_function("document.querySelector('[data-testid=\"summary-risk\"]').textContent === '4500'")
 
                 # Empty filter hides .table-head / #table-shell
                 page.get_by_test_id("exposures-ecosystem").select_option("crane")
@@ -71,7 +87,22 @@ def main():
                 assert page.get_by_test_id("exposures").locator("> *").count() == 0
 
                 assert not errors, errors
+
+                # Invalid known without as_of keeps fleet visible and shows inline error
+                page.get_by_test_id("dashboard-known").fill("2")
+                page.get_by_test_id("dashboard-refresh").click()
+                page.locator("#as-of-error").wait_for(state="visible")
+                assert page.get_by_test_id("summary-day").is_visible()
+
+                # Server 422 shows concise error code
+                page.get_by_test_id("dashboard-as-of").fill("999")
+                page.get_by_test_id("dashboard-known").fill("")
+                page.get_by_test_id("dashboard-refresh").click()
+                page.wait_for_function("document.querySelector('#as-of-error').textContent === 'Invalid day filter (validation_failed).'")
+                page.get_by_test_id("dashboard-as-of").fill("")
+
                 # Bad token clears summary and shows error
+                page.get_by_test_id("dashboard-known").fill("")
                 page.get_by_test_id("dashboard-token").fill("tok-t1")
                 page.get_by_test_id("dashboard-open").click()
                 page.get_by_test_id("dashboard-error").wait_for(state="visible")
@@ -86,7 +117,10 @@ def main():
         store.db.close()
         for ext in ("", "-wal", "-shm"):
             if os.path.exists(db_path + ext):
-                os.remove(db_path + ext)
+                try:
+                    os.remove(db_path + ext)
+                except PermissionError:
+                    pass
 
 
 if __name__ == "__main__":

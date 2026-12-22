@@ -23,6 +23,8 @@
     --warn-text: #fcd34d;
     --ok-bg: #162a3d;
     --ok-text: #93c5fd;
+    --accepted-bg: #143326;
+    --accepted-text: #86efac;
   }
   body {
     margin: 0;
@@ -73,7 +75,7 @@
   }
   .token-group {
     display: flex;
-    flex: 1 1 260px;
+    flex: 1 1 240px;
     gap: 8px;
     align-items: center;
     min-width: 0;
@@ -93,7 +95,7 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   input[type="number"] {
-    width: 100px;
+    width: 96px;
     font-variant-numeric: tabular-nums;
   }
   button {
@@ -176,7 +178,7 @@
   }
   .table-head, .exposure-row {
     display: grid;
-    grid-template-columns: minmax(140px, 1.3fr) minmax(130px, 1.1fr) minmax(90px, 0.9fr) minmax(110px, 1.1fr) 72px 96px;
+    grid-template-columns: minmax(130px, 1.25fr) minmax(120px, 1fr) minmax(80px, 0.8fr) minmax(100px, 1fr) 68px 88px 94px;
     gap: 10px;
     align-items: center;
     padding: 10px 14px;
@@ -210,8 +212,21 @@
     font-size: 0.84rem;
     color: var(--muted);
   }
-  .cell-due {
+  .cell-due, .cell-accepted {
     font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+  }
+  .accepted-pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--accepted-bg);
+    color: var(--accepted-text);
+  }
+  .accepted-none {
+    color: var(--muted);
   }
   .mobile-label {
     display: none;
@@ -239,7 +254,7 @@
     border: 1px solid var(--border);
     border-radius: 10px;
   }
-  @media (max-width: 780px) {
+  @media (max-width: 820px) {
     .table-head { display: none; }
     .exposure-row {
       grid-template-columns: 1fr auto;
@@ -268,6 +283,10 @@
     <div class="filter-group">
       <label for="as-of-input">As of day</label>
       <input id="as-of-input" type="number" min="0" step="1" data-testid="dashboard-as-of" placeholder="Latest">
+    </div>
+    <div class="filter-group">
+      <label for="known-input">Known day</label>
+      <input id="known-input" type="number" min="0" step="1" data-testid="dashboard-known" placeholder="Latest">
     </div>
     <div class="filter-group">
       <label for="ecosystem-select">Ecosystem</label>
@@ -321,6 +340,7 @@
         <div>Version</div>
         <div>Via</div>
         <div>Fix By</div>
+        <div>Accepted</div>
         <div>State</div>
       </div>
       <div id="exposures-list" data-testid="exposures"></div>
@@ -337,6 +357,7 @@
   const openBtn = document.getElementById("open-btn");
   const refreshBtn = document.getElementById("refresh-btn");
   const asOfInput = document.getElementById("as-of-input");
+  const knownInput = document.getElementById("known-input");
   const ecoSelect = document.getElementById("ecosystem-select");
   const errorBox = document.getElementById("error-box");
   const asOfError = document.getElementById("as-of-error");
@@ -439,12 +460,30 @@
       dueEl.textContent = String(e.fix_by);
       dueWrap.append(dueLabel, dueEl);
 
+      const accWrap = document.createElement("div");
+      accWrap.className = "cell-accepted";
+      const accLabel = document.createElement("span");
+      accLabel.className = "mobile-label";
+      accLabel.textContent = "Accepted: ";
+      accWrap.appendChild(accLabel);
+      if (e.accepted_until !== null && e.accepted_until !== undefined) {
+        const pill = document.createElement("span");
+        pill.className = "accepted-pill";
+        pill.textContent = "until " + String(e.accepted_until);
+        accWrap.appendChild(pill);
+      } else {
+        const dash = document.createElement("span");
+        dash.className = "accepted-none";
+        dash.textContent = "-";
+        accWrap.appendChild(dash);
+      }
+
       const stateEl = document.createElement("span");
       stateEl.className = "badge state-" + state;
       stateEl.setAttribute("data-testid", "exposure-" + id + "-state");
       stateEl.textContent = state;
 
-      row.append(idEl, pkgEl, verEl, viaEl, dueWrap, stateEl);
+      row.append(idEl, pkgEl, verEl, viaEl, dueWrap, accWrap, stateEl);
       frag.appendChild(row);
     }
     exposuresList.replaceChildren(frag);
@@ -471,27 +510,31 @@
         ? "Ops token is required (" + code + ")."
         : "Failed to load fleet (" + code + ").");
       err.status = res.status;
+      err.code = code;
       throw err;
     }
     return data;
   }
 
-  function asOfQuery() {
-    const v = asOfInput.value.trim();
-    return v ? "as_of=" + encodeURIComponent(v) : "";
+  function timeParams() {
+    const params = [];
+    const ao = asOfInput.value.trim();
+    const kn = knownInput.value.trim();
+    if (ao) params.push("as_of=" + encodeURIComponent(ao));
+    if (kn) params.push("known=" + encodeURIComponent(kn));
+    return params;
   }
 
   function summaryPath() {
-    const ao = asOfQuery();
-    return ao ? "/summary?" + ao : "/summary";
+    const tp = timeParams();
+    return tp.length ? "/summary?" + tp.join("&") : "/summary";
   }
 
   function exposuresPath() {
     const params = ["limit=50"];
     const eco = ecoSelect.value;
     if (eco) params.push("ecosystem=" + encodeURIComponent(eco));
-    const ao = asOfQuery();
-    if (ao) params.push(ao);
+    for (const p of timeParams()) params.push(p);
     return "/exposures?" + params.join("&");
   }
 
@@ -499,6 +542,17 @@
     const token = tokenInput.value;
     if (!token) {
       showError("Ops token is required.");
+      return;
+    }
+    const ao = asOfInput.value.trim();
+    const kn = knownInput.value.trim();
+    if (kn && !ao) {
+      if (isOpen) {
+        asOfError.textContent = "Invalid day filter (Known day requires As of day).";
+        asOfError.hidden = false;
+      } else {
+        showError("Known day requires As of day.");
+      }
       return;
     }
     const reqId = ++seq;
@@ -519,7 +573,7 @@
     } catch (err) {
       if (reqId !== seq) return;
       if (err.status === 422 && isOpen) {
-        asOfError.textContent = "Invalid As of day (" + err.message + ").";
+        asOfError.textContent = "Invalid day filter (" + (err.code || err.message) + ").";
         asOfError.hidden = false;
       } else {
         showError(err.message || "Failed to load fleet.");
@@ -545,6 +599,12 @@
   });
 
   asOfInput.addEventListener("change", function () {
+    if (isOpen) {
+      loadFleet(true);
+    }
+  });
+
+  knownInput.addEventListener("change", function () {
     if (isOpen) {
       loadFleet(true);
     }
