@@ -1,0 +1,80 @@
+Stage 1 live HTTP demonstration 2026-12-22T10:53:12.960587+05:30
+GET /health -> 200 (26.4 ms)
+{}
+GET /summary -> 200 (5.3 ms)
+{
+  "day": 0,
+  "exploited_open": 0,
+  "open_exposures": 1,
+  "overdue": 0,
+  "risk": 450
+}
+GET /exposures -> 200 (3.6 ms)
+{
+  "exposures": [
+    {
+      "advisory_id": "ADV-1",
+      "deployment_id": "api-prod",
+      "exploited": false,
+      "fix_by": 7,
+      "opened_day": 0,
+      "overdue": false,
+      "package": "gateway",
+      "version": "1.0.0"
+    }
+  ],
+  "has_more": false
+}
+POST /advisories/ADV-1/exploited -> 200 (14.3 ms)
+{
+  "advisory": {
+    "advisory_id": "ADV-1",
+    "exploited_day": 0,
+    "likelihood": 700,
+    "package": "gateway",
+    "published_day": 0,
+    "ranges": [
+      {
+        "fixed": "1.1.0",
+        "introduced": null
+      }
+    ],
+    "severity": 90
+  }
+}
+GET /summary -> 200 (3.4 ms)
+{
+  "day": 0,
+  "exploited_open": 1,
+  "open_exposures": 1,
+  "overdue": 0,
+  "risk": 4500
+}
+POST /plans -> 201 (7.4 ms)
+{
+  "plan": {
+    "day": 0,
+    "slots": 1,
+    "upgrades": [
+      {
+        "deployment_id": "api-prod",
+        "package": "gateway",
+        "version": "1.1.0"
+      }
+    ]
+  }
+}
+POST /plans -> 201 (3.2 ms)
+{
+  "plan": {
+    "day": 0,
+    "slots": 1,
+    "upgrades": [
+      {
+        "deployment_id": "api-prod",
+        "package": "gateway",
+        "version": "1.1.0"
+      }
+    ]
+  }
+}
