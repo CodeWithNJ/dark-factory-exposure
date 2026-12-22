@@ -8,7 +8,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import islice
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from domain import Fleet, Failure, ID, check, fields, validate
+from domain import ECOSYSTEMS, Fleet, Failure, ID, check, fields, validate
+
+_DASHBOARD_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.html")
+with open(_DASHBOARD_PATH, "r", encoding="utf-8") as _f:
+    _DASHBOARD_HTML = _f.read()
 
 
 def encode(obj):
@@ -32,12 +36,17 @@ def restore(events):
             check(type(event) is dict)
             fleet = Fleet(event)
             continue
+        check(type(event) is list and len(event) == 6)
         caller, key, path, body, status, response = event
+        check(type(caller) is str and type(key) is str and type(path) is str
+              and type(body) is str and type(status) is int and type(response) is str)
         if status in (200, 201):
             parts = path.split("/")
+            op = parts[-1]
             b = decode(body)
-            fleet.apply(parts[-1], parts[2] if len(parts) > 2 else None, b,
-                        decode(response) if parts[-1] == "plans" else None)
+            validate(op, b)
+            fleet.apply(op, parts[2] if len(parts) > 2 else None, b,
+                        decode(response) if op == "plans" else None, caller=caller)
             fleet.day = b["day"]
         fleet.replies[caller, key] = path, body, status, response
     return fleet
@@ -103,12 +112,19 @@ class Store:
         else:
             op = path[1:]
             check(op in (("summary", "exposures") if method == "GET" else
-                         ("plans", "tokens", "releases", "advisories")), 404, "not_found")
+                         ("plans", "tokens", "releases", "yanks", "freezes", "advisories")),
+                  404, "not_found")
         if method == "GET":
             allowed = ("ops", "team") if op in ("deployments", "exposures") else ("ops",)
         else:
-            allowed = ({"exploited": "feed", "advisories": "feed", "releases": "feed",
-                        "scans": "scanner"}.get(op, "ops"),)
+            allowed = {
+                "exploited": ("feed",),
+                "advisories": ("feed",),
+                "releases": ("feed",),
+                "yanks": ("feed",),
+                "scans": ("scanner",),
+                "freezes": ("ops", "team"),
+            }.get(op, ("ops",))
         check(role in allowed, 403, "forbidden")
 
         def visible(d):
@@ -128,18 +144,22 @@ class Store:
             if op == "summary":
                 return 200, encode(f.summary())
             q = parse_qs(url.query, keep_blank_values=True)
-            selected = q.get("deployment_id", [None])[0]
-            if selected is not None:
-                visible(selected)
             check(all(len(v) == 1 for v in q.values()))
+            check(set(q) <= {"deployment_id", "ecosystem", "limit", "after"})
+            ecosystem = q.get("ecosystem", [None])[0]
+            if ecosystem is not None:
+                check(ecosystem in ECOSYSTEMS)
             limit = q.get("limit", ["100"])[0]
             check(re.fullmatch("[0-9]+", limit) and 1 <= int(limit) <= 500)
             after = ("", "")
             if "after" in q:
                 check(re.fullmatch(ID + "/" + ID, q["after"][0]))
                 after = tuple(q["after"][0].split("/"))
+            selected = q.get("deployment_id", [None])[0]
+            if selected is not None:
+                visible(selected)
             n = int(limit)
-            rows = list(islice(f.exposures(f.day, caller, selected, after), n + 1))
+            rows = list(islice(f.exposures(f.day, caller, selected, ecosystem, after), n + 1))
             return 200, encode(dict(exposures=rows[:n], has_more=len(rows) > n))
 
         b = decode(raw)
@@ -151,7 +171,7 @@ class Store:
             check(prior[:2] == (path, body), 409, "idempotency_key_reuse")
             return prior[2:]
         try:
-            status, result = f.apply(op, ident, b)
+            status, result = f.apply(op, ident, b, caller=caller)
             f.day = b["day"]
         except Failure as error:
             status, result = error.response
@@ -174,6 +194,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def handle_api(self):
+        content_type = "application/json"
         try:
             url = urlsplit(self.path)
             size = int(self.headers.get("Content-Length", 0))
@@ -181,6 +202,9 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if self.command == "GET" and url.path == "/health":
                 status, data = 200, "{}"
+            elif self.command == "GET" and url.path == "/dashboard":
+                status, data = 200, _DASHBOARD_HTML
+                content_type = "text/html; charset=utf-8"
             else:
                 with store.lock:
                     status, data = store.dispatch(self.command, url, self.headers.get("Authorization", ""),
@@ -190,13 +214,14 @@ class Handler(BaseHTTPRequestHandler):
             data = encode(obj)
         except (ValueError, TypeError, RecursionError, OverflowError):
             status, data = 422, encode(Failure(422, "validation_failed").response[1])
+        body_bytes = data.encode("utf-8") if data else b""
         self.send_response(status)
         if status != 204:
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body_bytes)))
         self.end_headers()
-        if data:
-            self.wfile.write(data.encode())
+        if body_bytes:
+            self.wfile.write(body_bytes)
 
     do_GET = do_POST = handle_api
 
