@@ -1,0 +1,15 @@
+{
+  "workspace": "C:\\Users\\Neeraj\\OneDrive\\Documents\\ChatGPT\\Dark Factory Hackathon\\band-work\\result\\judged-codex",
+  "sessions": 2,
+  "models": {
+    "gpt-6.3-astra": {
+      "input": 163574,
+      "cache_write": 0,
+      "cache_read": 5529133,
+      "output": 16253,
+      "first": "2026-12-21T14:06:35.311Z",
+      "last": "2026-12-21T14:26:32.026Z",
+      "sessions": 2
+    }
+  }
+}
