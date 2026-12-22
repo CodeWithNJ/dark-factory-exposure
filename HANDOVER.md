@@ -2,7 +2,7 @@
 
 ## State and ownership
 
-Work in `Dark Factory Hackathon`. The current judged checkout is `band-work/result/judged-codex`; do not mix it with the earlier `judged-run`, `judged-retry` or Toy repositories. Current HEAD at handover is `a85910d` (Stage 1 summary optimization), following `0e648dd` and `4b6716f`. The current Codex BAND room is `8d8de3cf-13af-48a7-a7a8-a0d3ba510c70`. The previous Claude room was `102da347`. Stage 1 at `a85910d` passed isolated checks in `band-work/checks/codex-s1-a859/report.json`. The earlier `0e648dd` report is in `band-work/checks/codex-s1-early/report.json`. Stage 2 is not present in the checkout at handover.
+Work in `Dark Factory Hackathon`. The current judged checkout is `band-work/result/judged-codex`; do not mix it with the earlier `judged-run`, `judged-retry` or Toy repositories. Current HEAD at handover is `a85910d` (Stage 1 summary optimization), following `0e648dd` and `4b6716f`. The current Codex BAND room is `8d8de3cf-13af-48a7-a7a8-a0d3ba510c70`. The previous Claude room was `102da347`. Stage 1 at `a85910d` passed isolated checks in `band-work/checks/codex-s1-a859/report.json`. The earlier `0e648dd` report is in `band-work/checks/codex-s1-early/report.json`. Stage 1 received formal reviewer approval at 11:20 IST on 22 December after BAND Coordinator ran the Tester-authored unchanged QA suite and eight isolated checks. Stage 2 was dispatched at 11:22 IST; implementation is underway.
 
 ## Resume
 
@@ -19,4 +19,5 @@ Work in `Dark Factory Hackathon`. The current judged checkout is `band-work/resu
 ## Reproduce the submission assets
 
 Clone the official kickoff repository https://github.com/band-ai/starfield-buildathon-2026.git and check out eaa253c6a54a2c5bb65bc094519f5508f76f1979. The handover branch includes provisional presentation and narrated video assets under submission-assets. Install Python reportlab, FFmpeg and Poppler (pdftoppm) to regenerate using deck.py and build-narrated.py. Add actual Stage 2 application footage before finalizing. The folder also includes isolated Stage 1 validation evidence. 
+
 
