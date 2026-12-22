@@ -69,6 +69,7 @@
   .controls label {
     font-size: 0.85rem;
     color: var(--muted);
+    white-space: nowrap;
   }
   .token-group {
     display: flex;
@@ -142,6 +143,7 @@
     font-size: 1.45rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
   .toolbar {
     display: flex;
@@ -202,6 +204,11 @@
   .cell-due {
     font-variant-numeric: tabular-nums;
   }
+  .mobile-label {
+    display: none;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
   .badge {
     display: inline-block;
     padding: 2px 8px;
@@ -230,6 +237,7 @@
       gap: 6px 10px;
     }
     .cell-id { grid-column: 1 / -1; font-weight: 600; }
+    .mobile-label { display: inline; }
   }
 </style>
 </head>
@@ -267,31 +275,31 @@
     <section class="summary-grid" aria-label="Fleet summary">
       <div class="card">
         <div class="card-label">Day</div>
-        <div class="card-value" data-testid="summary-day">0</div>
+        <div class="card-value" data-testid="summary-day"></div>
       </div>
       <div class="card">
         <div class="card-label">Open Exposures</div>
-        <div class="card-value" data-testid="summary-open-exposures">0</div>
+        <div class="card-value" data-testid="summary-open-exposures"></div>
       </div>
       <div class="card">
         <div class="card-label">Overdue</div>
-        <div class="card-value" data-testid="summary-overdue">0</div>
+        <div class="card-value" data-testid="summary-overdue"></div>
       </div>
       <div class="card">
         <div class="card-label">Exploited Open</div>
-        <div class="card-value" data-testid="summary-exploited-open">0</div>
+        <div class="card-value" data-testid="summary-exploited-open"></div>
       </div>
       <div class="card">
         <div class="card-label">Risk</div>
-        <div class="card-value" data-testid="summary-risk">0</div>
+        <div class="card-value" data-testid="summary-risk"></div>
       </div>
     </section>
 
     <div class="toolbar">
-      <h2>Open Exposures (first 50)</h2>
+      <h2 id="exposures-heading">Open Exposures</h2>
     </div>
 
-    <div class="table-shell">
+    <div id="table-shell" class="table-shell" hidden>
       <div class="table-head" aria-hidden="true">
         <div>Deployment / Advisory</div>
         <div>Package</div>
@@ -316,6 +324,8 @@
   const errorBox = document.getElementById("error-box");
   const preOpenHint = document.getElementById("pre-open-hint");
   const fleetView = document.getElementById("fleet-view");
+  const tableShell = document.getElementById("table-shell");
+  const exposuresHeading = document.getElementById("exposures-heading");
   const exposuresList = document.getElementById("exposures-list");
   const exposuresEmpty = document.getElementById("exposures-empty");
   const loadingStatus = document.getElementById("loading-status");
@@ -341,8 +351,12 @@
     isOpen = false;
     fleetView.hidden = true;
     preOpenHint.hidden = true;
+    tableShell.hidden = true;
     exposuresList.replaceChildren();
     exposuresEmpty.hidden = true;
+    for (const el of Object.values(summaryEls)) {
+      el.textContent = "";
+    }
     errorBox.textContent = msg;
     errorBox.hidden = false;
   }
@@ -360,7 +374,7 @@
     summaryEls.risk.textContent = String(s.risk);
   }
 
-  function renderExposures(rows) {
+  function renderExposures(rows, hasMore) {
     const frag = document.createDocumentFragment();
     for (const e of rows) {
       const id = e.deployment_id + "/" + e.advisory_id;
@@ -384,21 +398,32 @@
       verEl.setAttribute("data-testid", "exposure-" + id + "-version");
       verEl.textContent = e.version;
 
-      const dueEl = document.createElement("div");
-      dueEl.className = "cell-due";
+      const dueWrap = document.createElement("div");
+      dueWrap.className = "cell-due";
+      const dueLabel = document.createElement("span");
+      dueLabel.className = "mobile-label";
+      dueLabel.textContent = "Fix by day ";
+      const dueEl = document.createElement("span");
       dueEl.setAttribute("data-testid", "exposure-" + id + "-due");
       dueEl.textContent = String(e.fix_by);
+      dueWrap.append(dueLabel, dueEl);
 
       const stateEl = document.createElement("span");
       stateEl.className = "badge state-" + state;
       stateEl.setAttribute("data-testid", "exposure-" + id + "-state");
       stateEl.textContent = state;
 
-      row.append(idEl, pkgEl, verEl, dueEl, stateEl);
+      row.append(idEl, pkgEl, verEl, dueWrap, stateEl);
       frag.appendChild(row);
     }
     exposuresList.replaceChildren(frag);
+    tableShell.hidden = rows.length === 0;
     exposuresEmpty.hidden = rows.length > 0;
+    exposuresHeading.textContent = rows.length === 0
+      ? "Open Exposures (0)"
+      : hasMore
+        ? "Open Exposures (first " + rows.length + ", more available)"
+        : "Open Exposures (" + rows.length + ")";
   }
 
   async function apiGet(path, token) {
@@ -442,7 +467,7 @@
       if (sumData !== null) {
         renderSummary(sumData);
       }
-      renderExposures(expData.exposures || []);
+      renderExposures(expData.exposures || [], Boolean(expData.has_more));
       preOpenHint.hidden = true;
       fleetView.hidden = false;
       isOpen = true;
