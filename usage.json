@@ -3,12 +3,12 @@
   "sessions": 2,
   "models": {
     "gpt-6.3-astra": {
-      "input": 163574,
+      "input": 467296,
       "cache_write": 0,
-      "cache_read": 5529133,
-      "output": 16253,
+      "cache_read": 14745636,
+      "output": 29214,
       "first": "2026-12-21T14:06:35.311Z",
-      "last": "2026-12-21T14:26:32.026Z",
+      "last": "2026-12-22T05:58:48.553Z",
       "sessions": 2
     }
   }
