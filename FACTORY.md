@@ -72,8 +72,8 @@ Stage 3 and 4 entries are added to [FACTORY-LOG.md](FACTORY-LOG.md) as they clos
 |---|---|---|---|
 | 1 | A | 97 min of active work: 19:32 to 20:05 IST on 21 Dec, then 10:16 to 11:20 IST on 22 Dec, after an overnight quota stall | Codex gpt-6.3-astra: 467,296 input, 14,745,636 cached input, 29,214 output tokens over 2 matched sessions ([usage.json](usage.json)) |
 | 2 | B | 12:59 to 13:42 IST (43 min) | Antigravity quota: 19% of one account's 5-hour window (builder) and 21% of the other's (examiner and optimiser) |
-| 3 | B | from 13:57 IST, see FACTORY-LOG.md | see FACTORY-LOG.md |
-| 4 | B | see FACTORY-LOG.md | see FACTORY-LOG.md |
+| 3 | B | 13:57 to 15:22 IST (85 min, of which 46 min idle after a lost handoff) | Antigravity quota: 21% of one account's 5-hour window (builder) and 44% of the other's (examiner and optimiser), measured across that account's 14:15 window reset |
+| 4 | B | from 15:40 IST, see FACTORY-LOG.md | see FACTORY-LOG.md |
 
 `harness usage` reads only Claude Code and Codex logs, so the Antigravity seats do not appear in `usage.json`. For them we report what the provider reports: the share of each Antigravity account's 5-hour quota window used per stage (`agy usage`), measured before and after each stage. The accounts are quota-based, with no per-token bill.
 
@@ -81,7 +81,8 @@ Stage 3 and 4 entries are added to [FACTORY-LOG.md](FACTORY-LOG.md) as they clos
 
 - **A 5-seat Antigravity band on one account.** In rehearsal, five seats used 23% of the account's 5-hour window every 10 minutes. Splitting seats across two accounts and cutting to three seats made a stage fit inside one window.
 - **Waiting out a quota stall.** At zero quota the provider returns `RESOURCE_EXHAUSTED` immediately and does not retry, so a stalled seat simply loses its turn. The takeover rule replaced waiting.
-- **Band CLI permission prompts during an autonomous run.** Room A lost 55 minutes to prompts no seat could approve. Room B seats run with the needed Band grants set before the dispatch.
+- **Band CLI permission prompts during an autonomous run.** Room A lost 55 minutes to prompts no seat could approve. Room B seats run with the needed Band grants set before the dispatch. During Stage 3 the operator briefly widened and then restored the computer-wide agent permission defaults so the supervising session could keep using the Band CLI; Band logs these as system notices in `room-3.json` ("can now / can no longer change permission rules"). They are settings changes, not messages to the seats.
+- **A lost handoff after a runtime crash.** In Stage 3 the examiner's runtime crashed while Band was delivering the optimiser's gate handoff (14:29 IST). Band then refused to redeliver it, because it could not prove the first attempt had not been submitted, and the room sat idle for 46 minutes. After three restarts failed to recover it, the operator re-posted that one message verbatim, marked as a relay with no new instructions (15:15 IST); it is in `room-3.json`. The lesson: the takeover rule only helps while some seat is awake, and here every seat had finished its turn and gone dormant.
 - **Restarting seats on Windows.** Every Antigravity ACP process unpacks a 314 MB folder in the temp directory and leaks it when force-killed; repeated restarts filled the system drive. Clear orphaned processes and their temp folders between rooms.
 - **A seat joins a new room only when its worker starts.** Adding a seat to a room does not open a session there; stop and start the seat's worker after adding it, then dispatch.
 
