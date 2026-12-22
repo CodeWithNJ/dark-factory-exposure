@@ -63,8 +63,9 @@ The Coordinator owned planning, decisions and the log; the Builder implemented; 
 - **Stage 1, Room A: a planner regression.** The Coordinator's benchmark run caught one regression among 15 wins and a dense plan time of 596 ms against a 500 ms internal target, before integration.
 - **Stage 2, Room B: tests corrected against the specification.** The examiner's first suite mis-ordered versions in one ecosystem; it fixed its own test from the specification text (`5d8a546`) before the implementation was even committed.
 - **Stage 2, Room B: policy gated by its own benchmark.** The integrated shared-slot policy was accepted only after 20 scenarios with zero rule violations (worst plan 155.5 ms) and a 12.4% loss reduction against the reference.
+- **Stage 4, Room B: tests checked against the specification.** Before the final gate, the optimiser verified the integrated build (`9e09b21`) and flagged two examiner tests in `stage-4/tests/` that contradict the specification text, so the gate is judged against the specification rather than the tests.
 
-Stage 3 and 4 entries are added to [FACTORY-LOG.md](FACTORY-LOG.md) as they close.
+Gate evidence for stages 1 to 3 is in [FACTORY-LOG.md](FACTORY-LOG.md); Stage 4's verification of the integrated build is the optimiser's report in `room-4.json`.
 
 ## Measured time and cost
 
@@ -73,7 +74,7 @@ Stage 3 and 4 entries are added to [FACTORY-LOG.md](FACTORY-LOG.md) as they clos
 | 1 | A | 97 min of active work: 19:32 to 20:05 IST on 21 Dec, then 10:16 to 11:20 IST on 22 Dec, after an overnight quota stall | Codex gpt-6.3-astra: 467,296 input, 14,745,636 cached input, 29,214 output tokens over 2 matched sessions ([usage.json](usage.json)) |
 | 2 | B | 12:59 to 13:42 IST (43 min) | Antigravity quota: 19% of one account's 5-hour window (builder) and 21% of the other's (examiner and optimiser) |
 | 3 | B | 13:57 to 15:22 IST (85 min, of which 46 min idle after a lost handoff) | Antigravity quota: 21% of one account's 5-hour window (builder) and 44% of the other's (examiner and optimiser), measured across that account's 14:15 window reset |
-| 4 | B | from 15:40 IST, see FACTORY-LOG.md | see FACTORY-LOG.md |
+| 4 | B | 15:40 to 18:27 IST (167 min, dispatch to the verified integrated build `9e09b21`) | Antigravity quota: 35% of one account's 5-hour window and 31% of the other's |
 
 `harness usage` reads only Claude Code and Codex logs, so the Antigravity seats do not appear in `usage.json`. For them we report what the provider reports: the share of each Antigravity account's 5-hour quota window used per stage (`agy usage`), measured before and after each stage. The accounts are quota-based, with no per-token bill.
 
