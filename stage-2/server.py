@@ -1,0 +1,207 @@
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import islice
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from domain import Fleet, Failure, ID, check, fields, validate
+
+
+def encode(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def unique(pairs):
+    obj = dict(pairs)
+    check(len(obj) == len(pairs))
+    return obj
+
+
+def decode(raw):
+    return json.loads(raw, object_pairs_hook=unique)
+
+
+def restore(events):
+    fleet = Fleet()
+    for i, event in enumerate(events):
+        if i == 0:
+            check(type(event) is dict)
+            fleet = Fleet(event)
+            continue
+        caller, key, path, body, status, response = event
+        if status in (200, 201):
+            parts = path.split("/")
+            b = decode(body)
+            fleet.apply(parts[-1], parts[2] if len(parts) > 2 else None, b,
+                        decode(response) if parts[-1] == "plans" else None)
+            fleet.day = b["day"]
+        fleet.replies[caller, key] = path, body, status, response
+    return fleet
+
+
+def digest(events):
+    return hashlib.sha256(encode(events).encode()).hexdigest()
+
+
+class Store:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(os.environ.get("DB", "exposure.db"), check_same_thread=False)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=FULL")
+        self.db.execute("CREATE TABLE IF NOT EXISTS events(data TEXT)")
+        self.reload()
+
+    def events(self):
+        return [decode(row[0]) for row in self.db.execute("SELECT data FROM events ORDER BY rowid")]
+
+    def reload(self):
+        self.fleet = restore(self.events())
+
+    def transfer(self, path, raw):
+        if path == "/_test/export":
+            events = self.events()
+            return 200, encode(dict(events=events, checksum=digest(events)))
+        body = decode(raw)
+        if path == "/_test/reset":
+            check(type(body) is dict)
+            events = [body]
+        else:
+            fields(body, "events checksum")
+            events = body["events"]
+            check(type(events) is list and digest(events) == body["checksum"])
+        try:
+            fresh = restore(events)
+        except Exception:
+            raise Failure(422, "validation_failed")
+        with self.db:
+            self.db.execute("DELETE FROM events")
+            self.db.executemany("INSERT INTO events VALUES (?)", ((encode(e),) for e in events))
+        self.fleet = fresh
+        return 204, ""
+
+    def dispatch(self, method, url, auth, key, raw):
+        path = unquote(url.path)
+        if (method, path) in (("GET", "/_test/export"), ("POST", "/_test/reset"),
+                              ("POST", "/_test/import")):
+            return self.transfer(path, raw)
+        f = self.fleet
+        caller = f.tokens.get(auth[7:]) if auth.startswith("Bearer ") else None
+        check(caller, 401, "unauthenticated")
+        role = caller.split("/")[0]
+        match = re.fullmatch(r"/(deployments|advisories)/([^/]+)(?:/(scans|changes|exploited))?", path)
+        ident = None
+        if match:
+            kind, ident, action = match.groups()
+            check(action is None or (kind == "deployments") == (action != "exploited"), 404, "not_found")
+            op = action or kind
+            check(method == ("POST" if action else "GET"), 404, "not_found")
+        else:
+            op = path[1:]
+            check(op in (("summary", "exposures") if method == "GET" else
+                         ("plans", "tokens", "releases", "advisories")), 404, "not_found")
+        if method == "GET":
+            allowed = ("ops", "team") if op in ("deployments", "exposures") else ("ops",)
+        else:
+            allowed = ({"exploited": "feed", "advisories": "feed", "releases": "feed",
+                        "scans": "scanner"}.get(op, "ops"),)
+        check(role in allowed, 403, "forbidden")
+
+        def visible(d):
+            dep = f.deployments.get(d)
+            check(dep and (role != "team" or caller == "team/" + dep["team_id"]), 404, "not_found")
+
+        if ident is not None:
+            if kind == "deployments":
+                visible(ident)
+            else:
+                check(ident in f.advisories, 404, "not_found")
+        if method == "GET":
+            if op == "deployments":
+                return 200, encode({"deployment": f.deployments[ident]})
+            if op == "advisories":
+                return 200, encode({"advisory": f.advisories[ident]})
+            if op == "summary":
+                return 200, encode(f.summary())
+            q = parse_qs(url.query, keep_blank_values=True)
+            selected = q.get("deployment_id", [None])[0]
+            if selected is not None:
+                visible(selected)
+            check(all(len(v) == 1 for v in q.values()))
+            limit = q.get("limit", ["100"])[0]
+            check(re.fullmatch("[0-9]+", limit) and 1 <= int(limit) <= 500)
+            after = ("", "")
+            if "after" in q:
+                check(re.fullmatch(ID + "/" + ID, q["after"][0]))
+                after = tuple(q["after"][0].split("/"))
+            n = int(limit)
+            rows = list(islice(f.exposures(f.day, caller, selected, after), n + 1))
+            return 200, encode(dict(exposures=rows[:n], has_more=len(rows) > n))
+
+        b = decode(raw)
+        validate(op, b)
+        check(key and len(key) <= 200)
+        body = encode(b)
+        prior = f.replies.get((caller, key))
+        if prior:
+            check(prior[:2] == (path, body), 409, "idempotency_key_reuse")
+            return prior[2:]
+        try:
+            status, result = f.apply(op, ident, b)
+            f.day = b["day"]
+        except Failure as error:
+            status, result = error.response
+        response = encode(result)
+        event = [caller, key, path, body, status, response]
+        try:
+            with self.db:
+                self.db.execute("INSERT INTO events VALUES (?)", (encode(event),))
+        except sqlite3.Error:
+            self.reload()
+            raise
+        f.replies[caller, key] = path, body, status, response
+        return status, response
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *args):
+        pass
+
+    def handle_api(self):
+        try:
+            url = urlsplit(self.path)
+            size = int(self.headers.get("Content-Length", 0))
+            check(size >= 0)
+            raw = self.rfile.read(size)
+            if self.command == "GET" and url.path == "/health":
+                status, data = 200, "{}"
+            else:
+                with store.lock:
+                    status, data = store.dispatch(self.command, url, self.headers.get("Authorization", ""),
+                                                  self.headers.get("Idempotency-Key"), raw)
+        except Failure as exc:
+            status, obj = exc.response
+            data = encode(obj)
+        except (ValueError, TypeError, RecursionError, OverflowError):
+            status, data = 422, encode(Failure(422, "validation_failed").response[1])
+        self.send_response(status)
+        if status != 204:
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if data:
+            self.wfile.write(data.encode())
+
+    do_GET = do_POST = handle_api
+
+
+if __name__ == "__main__":
+    store = Store()
+    ThreadingHTTPServer.request_queue_size = 128
+    ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), Handler).serve_forever()
