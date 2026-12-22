@@ -583,8 +583,8 @@ class ExposureStage2BlackBoxTest(unittest.TestCase):
             self.assert_error(st, b, 422, "validation_failed")
 
         # Crane ordering:
-        # 1.0~rc1 < 1.0~ < 1.0 < 1.0A < 1.0a < 1.0.1 < 1.0+dfsg < 1.0-1 < 1.2 < 1:0.1
-        ordered = ["1.0~rc1", "1.0~", "1.0", "1.0A", "1.0a", "1.0.1", "1.0+dfsg", "1.0-1", "1.2", "1:0.1"]
+        # 1.0~ < 1.0~rc1 < 1.0 < 1.0A < 1.0a < 1.0.1 < 1.0+dfsg < 1.0-1 < 1.2 < 1:0.1
+        ordered = ["1.0~", "1.0~rc1", "1.0", "1.0A", "1.0a", "1.0.1", "1.0+dfsg", "1.0-1", "1.2", "1:0.1"]
         for v in ordered:
             st, _, _, _ = req("POST", "/releases", {"ecosystem": "crane", "package": "c", "version": v, "day": 0}, token=self.FEED, idem_key=new_key())
             self.assertEqual(st, 201, f"failed crane release {v}")
@@ -611,6 +611,12 @@ class ExposureStage2BlackBoxTest(unittest.TestCase):
             idem_key=new_key(),
         )
         self.assertEqual(st, 201)
+
+        # Scan d1 with 1.0~ (NOT exposed, since 1.0~ < 1.0~rc1)
+        st, _, _, _ = req("POST", "/deployments/d1/scans", {"day": 0, "packages": [{"ecosystem": "crane", "package": "c", "version": "1.0~"}]}, token=self.SCANNER, idem_key=new_key())
+        self.assertEqual(st, 200)
+        st, _, exps, _ = req("GET", "/exposures?deployment_id=d1", token=self.OPS)
+        self.assertEqual(exps["exposures"], [])
 
         # Scan d1 with 1.0.1 (inside range: letters < '.' < '+')
         st, _, _, _ = req("POST", "/deployments/d1/scans", {"day": 0, "packages": [{"ecosystem": "crane", "package": "c", "version": "1.0.1"}]}, token=self.SCANNER, idem_key=new_key())
